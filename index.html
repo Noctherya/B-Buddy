@@ -27,34 +27,106 @@
 </header>
 
 <main>
-  <!-- STATISTIK -->
-  <section class="stats" id="stats"></section>
+  <!-- ================= LISTE ================= -->
+  <div id="viewList">
+    <section class="stats" id="stats"></section>
 
-  <!-- TOOLBAR -->
-  <section class="toolbar">
-    <input type="search" id="search" class="search" placeholder="Suche Firma, Stelle, Ort …" autocomplete="off">
-    <div class="chips" id="chips"></div>
-    <div class="toolbar-row">
-      <span class="count" id="count"></span>
-      <select id="sort" class="sort">
-        <option value="neu">Neueste zuerst</option>
-        <option value="alt">Älteste zuerst</option>
-        <option value="firma">Firma A–Z</option>
-        <option value="status">Status</option>
-      </select>
+    <!-- SCHNELLPRÜFUNG -->
+    <div class="quick">
+      <div class="quick-head">Job-Link prüfen <span class="heart">♡</span></div>
+      <div class="row-inline">
+        <input id="qLink" type="url" placeholder="https://… Link zur Anzeige" inputmode="url">
+        <button type="button" class="btn primary sm" id="btnQuick">Prüfen</button>
+      </div>
+      <p class="small muted" id="quickHint">Die KI liest die Anzeige und gleicht sie mit deinem Profil ab.</p>
+    </div>
+
+    <section class="toolbar">
+      <input type="search" id="search" class="search" placeholder="Suche Firma, Stelle, Ort …" autocomplete="off">
+      <div class="chips" id="chips"></div>
+      <div class="toolbar-row">
+        <span class="count" id="count"></span>
+        <select id="sort" class="sort">
+          <option value="neu">Neueste zuerst</option>
+          <option value="alt">Älteste zuerst</option>
+          <option value="firma">Firma A–Z</option>
+          <option value="status">Status</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="list" id="list"></section>
+    <p class="empty" id="empty" hidden>
+      <span class="heart" style="font-size:26px">♡</span><br>
+      Noch keine Bewerbung eingetragen.<br>
+      <span class="muted">Tippe unten auf das <strong>+</strong> und leg los.</span>
+    </p>
+  </div>
+
+  <!-- ================= PROFIL ================= -->
+  <section id="viewProfile" hidden>
+    <div class="panel">
+      <h2 class="panel-title">Dein Profil <span class="heart">♡</span></h2>
+      <p class="muted small">Je genauer, desto besser der Abgleich. Wird nur lokal in diesem Browser gespeichert.</p>
+
+      <div class="grid2">
+        <label>Wohnort<input id="p_wohnort" placeholder="z. B. Köln"></label>
+        <label>Umkreis (km)<input id="p_umkreis" type="number" min="0" step="5" placeholder="z. B. 30"></label>
+      </div>
+
+      <label>Arbeitsort / Homeoffice
+        <select id="p_remote">
+          <option value="egal">Egal</option>
+          <option value="Nur Remote">Nur Remote</option>
+          <option value="Hybrid bevorzugt">Hybrid bevorzugt</option>
+          <option value="Vor Ort">Vor Ort</option>
+        </select>
+      </label>
+
+      <label>Anstellungsart (mehrere möglich)
+        <div class="pills" id="p_anstellung">
+          <label class="pill"><input type="checkbox" value="Vollzeit"><span>Vollzeit</span></label>
+          <label class="pill"><input type="checkbox" value="Teilzeit"><span>Teilzeit</span></label>
+          <label class="pill"><input type="checkbox" value="Minijob"><span>Minijob</span></label>
+          <label class="pill"><input type="checkbox" value="Ausbildung"><span>Ausbildung</span></label>
+          <label class="pill"><input type="checkbox" value="Praktikum"><span>Praktikum</span></label>
+          <label class="pill"><input type="checkbox" value="Freelance"><span>Freelance</span></label>
+        </div>
+      </label>
+
+      <label>Gewünschte Rollen / Jobtitel<textarea id="p_rollen" rows="2" placeholder="z. B. Mediengestalter, Social Media Manager, Content Creator"></textarea></label>
+
+      <div class="grid2">
+        <label>Berufserfahrung<input id="p_erfahrung" placeholder="z. B. 3 Jahre"></label>
+        <label>Gehaltswunsch<input id="p_gehalt" placeholder="z. B. ab 42.000 €"></label>
+      </div>
+
+      <label>Bisherige Tätigkeiten<textarea id="p_letzteJobs" rows="2" placeholder="z. B. 2022–2024 Grafikdesigner bei Agentur X, davor Einzelhandel"></textarea></label>
+      <label>Skills<textarea id="p_skills" rows="3" placeholder="z. B. Adobe Photoshop, Illustrator, InDesign, Figma, Canva, WordPress, Videobearbeitung"></textarea></label>
+      <label>Ausbildung / Abschlüsse<textarea id="p_ausbildung" rows="2" placeholder="z. B. Ausbildung Mediengestalter 2022, Fachhochschulreife"></textarea></label>
+
+      <div class="grid2">
+        <label>Sprachen<input id="p_sprachen" placeholder="z. B. Deutsch (Muttersprache), Englisch B2"></label>
+        <label>Verfügbar ab<input id="p_verfuegbar" placeholder="z. B. sofort / 01.02."></label>
+      </div>
+
+      <label>Auf keinen Fall<textarea id="p_ausschluss" rows="2" placeholder="z. B. Callcenter, Nachtarbeit, Zeitarbeit, Pendeln über 45 km"></textarea></label>
+      <label>Sonstiges<textarea id="p_frei" rows="2" placeholder="z. B. brauche festen Arbeitsplatz, kein 24/7-Support, Führerschein vorhanden"></textarea></label>
+
+      <div class="profile-foot">
+        <span class="save-state" id="profileState">Automatisch gespeichert ✓</span>
+        <button class="btn ghost" id="btnProfileDemo" type="button">Beispiel einsetzen</button>
+      </div>
     </div>
   </section>
-
-  <!-- LISTE -->
-  <section class="list" id="list"></section>
-  <p class="empty" id="empty" hidden>
-    <span class="heart" style="font-size:26px">♡</span><br>
-    Noch keine Bewerbung eingetragen.<br>
-    <span class="muted">Tippe unten auf das <strong>+</strong> und leg los.</span>
-  </p>
 </main>
 
 <button class="fab" id="fabAdd" aria-label="Bewerbung hinzufügen">+</button>
+
+<nav class="tabbar">
+  <button class="tab active" data-tab="list"><span class="tab-ico">♡</span><span>Liste</span></button>
+  <button class="tab" data-tab="profile"><span class="tab-ico">◕</span><span>Profil</span></button>
+</nav>
 
 <!-- ============ FORMULAR ============ -->
 <div class="modal" id="jobModal" hidden>
@@ -66,7 +138,6 @@
     <form id="jobForm" class="form" novalidate>
       <input type="hidden" id="f_id">
 
-      <!-- KI-AUSFÜLLEN -->
       <div class="ai-fill">
         <div class="ai-fill-head">
           <span>Job-Link rein – KI füllt alles aus <span class="heart">♡</span></span>
@@ -181,15 +252,12 @@
       </label>
       <p class="muted small">Wird nur lokal in diesem Browser gespeichert – niemals im GitHub-Repo.</p>
 
-      <label>Mein Profil (wichtig für den Match-Score)
-        <textarea id="s_profil" rows="4" placeholder="z. B. 3 Jahre Erfahrung Mediengestaltung, Adobe CC & Figma, Wohnort Köln, suche Vollzeit ab sofort, Gehaltswunsch 45.000 €"></textarea>
-      </label>
-
       <div class="ai-actions">
         <button class="btn ghost" id="btnExport">Backup exportieren</button>
         <button class="btn ghost" id="btnImport">Backup importieren</button>
         <input type="file" id="fileImport" accept="application/json" hidden>
       </div>
+      <p class="muted small">Im Backup sind deine Bewerbungen <strong>und</strong> dein Profil enthalten (ohne API-Key).</p>
 
       <div class="sheet-actions">
         <button type="button" class="btn ghost" data-close>Schließen</button>
