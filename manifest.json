@@ -1,13 +1,13 @@
 {
-  "name": "Bewerbungen – mein Buddy",
-  "short_name": "B-Buddy",
+  "name": "Bewerbungen – mein Job-Tracker",
+  "short_name": "Bewerbungen",
   "description": "Bewerbungen, Status und Statistik an einem Ort.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#07060a",
-  "theme_color": "#07060a",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "lang": "de",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
