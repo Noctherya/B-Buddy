@@ -21,6 +21,7 @@
     <h1>Bewerbungen <span class="heart">♡</span></h1>
   </div>
   <div class="topbar-actions">
+    <button class="icon-btn" id="btnMail" title="Antwort-E-Mail einfügen">✉︎</button>
     <button class="icon-btn" id="btnSettings" title="Einstellungen">⚙︎</button>
   </div>
 </header>
@@ -65,10 +66,26 @@
     <form id="jobForm" class="form" novalidate>
       <input type="hidden" id="f_id">
 
+      <!-- KI-AUSFÜLLEN -->
+      <div class="ai-fill">
+        <div class="ai-fill-head">
+          <span>Job-Link rein – KI füllt alles aus <span class="heart">♡</span></span>
+        </div>
+        <div class="row-inline">
+          <input id="f_link" type="url" placeholder="https://…" inputmode="url">
+          <button type="button" class="btn primary sm" id="btnAutofill">Ausfüllen</button>
+        </div>
+        <textarea id="f_paste" rows="2" placeholder="…oder Anzeigentext hier einfügen (falls das Portal das Auslesen blockt)"></textarea>
+        <div class="ai-fill-out" id="autofillOut" hidden></div>
+      </div>
+
       <label>Stelle *<input id="f_titel" required placeholder="z. B. Mediengestalter (m/w/d)"></label>
       <label>Firma *<input id="f_firma" required placeholder="z. B. Muster GmbH"></label>
-      <label>Ort<input id="f_ort" placeholder="z. B. Köln / Remote"></label>
-      <label>Link zur Anzeige<input id="f_link" type="url" placeholder="https://…" inputmode="url"></label>
+
+      <div class="grid2">
+        <label>Ort<input id="f_ort" placeholder="z. B. Köln / Remote"></label>
+        <label>Gehalt<input id="f_gehalt" placeholder="z. B. 45.000 €"></label>
+      </div>
 
       <div class="grid2">
         <label>Beworben am<input id="f_datum" type="date"></label>
@@ -107,28 +124,46 @@
     <div class="sheet-actions">
       <button type="button" class="btn ghost danger" id="btnDelete">Löschen</button>
       <button type="button" class="btn ghost" id="btnEdit">Bearbeiten</button>
-      <button type="button" class="btn primary" id="btnAI">KI-Zusammenfassung</button>
+      <button type="button" class="btn primary" id="btnAI">KI</button>
     </div>
   </div>
 </div>
 
-<!-- ============ KI ============ -->
+<!-- ============ KI-DETAIL ============ -->
 <div class="modal" id="aiModal" hidden>
   <div class="sheet">
     <div class="sheet-head">
-      <h2>KI-Zusammenfassung</h2>
+      <h2>KI-Analyse</h2>
       <button class="icon-btn" data-close>✕</button>
     </div>
     <div class="ai-body">
       <p class="muted small" id="aiSource">—</p>
-      <label>Text der Anzeige (wird automatisch geladen, kann überschrieben werden)
-        <textarea id="aiText" rows="6" placeholder="Kompletten Anzeigentext hier einfügen …"></textarea>
+      <label>Text der Anzeige (automatisch geladen, überschreibbar)
+        <textarea id="aiText" rows="5" placeholder="Kompletten Anzeigentext hier einfügen …"></textarea>
       </label>
       <div class="ai-actions">
         <button class="btn ghost" id="btnFetch">Seite laden</button>
-        <button class="btn primary" id="btnRun">Zusammenfassen</button>
+        <button class="btn primary" id="btnRun">Analysieren</button>
       </div>
       <div id="aiOut" class="ai-out" hidden></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ ANTWORT-E-MAIL ============ -->
+<div class="modal" id="mailModal" hidden>
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>Antwort-E-Mail einfügen</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <div class="ai-body">
+      <p class="muted small">Text der Mail von der Firma reinkopieren – die KI erkennt Absage / Einladung / Angebot und setzt den Status automatisch.</p>
+      <textarea id="mailText" rows="7" placeholder="Sehr geehrte …&#10;&#10;leider müssen wir Ihnen mitteilen …"></textarea>
+      <div class="ai-actions">
+        <button class="btn primary" id="btnMailRun">Erkennen</button>
+      </div>
+      <div id="mailOut" class="ai-out" hidden></div>
     </div>
   </div>
 </div>
@@ -146,8 +181,8 @@
       </label>
       <p class="muted small">Wird nur lokal in diesem Browser gespeichert – niemals im GitHub-Repo.</p>
 
-      <label>Mein Profil (optional, hilft der KI beim Abgleich)
-        <textarea id="s_profil" rows="3" placeholder="z. B. 3 Jahre Erfahrung Mediengestaltung, Adobe CC, Wohnort Köln, suche Vollzeit ab sofort"></textarea>
+      <label>Mein Profil (wichtig für den Match-Score)
+        <textarea id="s_profil" rows="4" placeholder="z. B. 3 Jahre Erfahrung Mediengestaltung, Adobe CC & Figma, Wohnort Köln, suche Vollzeit ab sofort, Gehaltswunsch 45.000 €"></textarea>
       </label>
 
       <div class="ai-actions">
