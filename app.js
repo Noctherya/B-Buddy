@@ -2,6 +2,7 @@
 
 const LS_JOBS = 'bt.jobs.v1';
 const LS_SET = 'bt.settings.v1';
+const LS_PROFILE = 'bt.profile.v1';
 
 const STATUS = {
   entwurf:   { label: 'Entwurf' },
@@ -22,22 +23,49 @@ const MAIL_TYP = {
   info:      null
 };
 
+const PROFILE_FIELDS = [
+  ['p_wohnort', 'wohnort'], ['p_umkreis', 'umkreis'], ['p_remote', 'remote'],
+  ['p_rollen', 'rollen'], ['p_erfahrung', 'erfahrung'], ['p_gehalt', 'gehalt'],
+  ['p_letzteJobs', 'letzteJobs'], ['p_skills', 'skills'], ['p_ausbildung', 'ausbildung'],
+  ['p_sprachen', 'sprachen'], ['p_verfuegbar', 'verfuegbar'],
+  ['p_ausschluss', 'ausschluss'], ['p_frei', 'frei']
+];
+
 let state = {
   jobs: [],
-  settings: { apiKey: '', profil: '', model: 'deepseek-chat' }
+  settings: { apiKey: '', model: 'deepseek-chat', profil: '' },
+  profile: {
+    wohnort: '', umkreis: '', remote: 'egal', anstellung: [],
+    rollen: '', erfahrung: '', gehalt: '', letzteJobs: '', skills: '',
+    ausbildung: '', sprachen: '', verfuegbar: '', ausschluss: '', frei: ''
+  }
 };
 let filter = 'alle';
 let currentId = null;
-let lastExtract = null;   // Ergebnis vom KI-Ausfüllen im Formular
-let mailResult = null;    // Ergebnis der Mail-Erkennung
+let lastExtract = null;
+let mailResult = null;
+let saveProfileTimer = null;
 
 /* ---------------- Storage ---------------- */
 function load() {
   try { state.jobs = JSON.parse(localStorage.getItem(LS_JOBS) || '[]'); } catch { state.jobs = []; }
   try { Object.assign(state.settings, JSON.parse(localStorage.getItem(LS_SET) || '{}')); } catch {}
+  try {
+    const p = JSON.parse(localStorage.getItem(LS_PROFILE) || '{}');
+    Object.assign(state.profile, p);
+  } catch {}
+  // Migration: alter Freitext aus den Einstellungen
+  if (state.settings.profil && !state.profile.frei && !state.profile.skills) {
+    state.profile.frei = state.settings.profil;
+  }
+  if (typeof state.profile.anstellung === 'string') {
+    state.profile.anstellung = state.profile.anstellung ? [state.profile.anstellung] : [];
+  }
+  if (!Array.isArray(state.profile.anstellung)) state.profile.anstellung = [];
 }
 function saveJobs() { localStorage.setItem(LS_JOBS, JSON.stringify(state.jobs)); }
 function saveSettings() { localStorage.setItem(LS_SET, JSON.stringify(state.settings)); }
+function saveProfile() { localStorage.setItem(LS_PROFILE, JSON.stringify(state.profile)); }
 
 /* ---------------- Helpers ---------------- */
 const $ = (s) => document.querySelector(s);
@@ -68,6 +96,83 @@ function scoreClass(n) {
   if (n >= 7) return 'high';
   if (n >= 4) return 'mid';
   return 'low';
+}
+function verdictClass(u = '') {
+  const s = String(u).toLowerCase();
+  if (s.startsWith('passt nicht') || s === 'nein') return 'nein';
+  if (s.startsWith('teilweise')) return 'teilweise';
+  if (s.startsWith('passt')) return 'passt';
+  return 'teilweise';
+}
+function verdictHTML(u, score) {
+  if (!u) return score !== null && score !== undefined ? `<span class="score ${scoreClass(score)}">${score}/10</span>` : '';
+  return `<span class="verdict ${verdictClass(u)}">${esc(u)}${score !== null && score !== undefined ? ` · ${score}/10` : ''}</span>`;
+}
+function prosConsHTML(pros = [], cons = []) {
+  const p = (pros || []).filter(Boolean).map(t => `<div><b class="pro">✓</b><span>${esc(t)}</span></div>`).join('');
+  const c = (cons || []).filter(Boolean).map(t => `<div><b class="con">✕</b><span>${esc(t)}</span></div>`).join('');
+  if (!p && !c) return '';
+  return `<div class="plus-minus">${p}${c}</div>`;
+}
+function eignungHTML(ai = {}) {
+  const luecken = (ai.luecken || []).filter(Boolean)
+    .map(t => `<div><b class="con">!</b><span>${esc(t)}</span></div>`).join('');
+  if (!ai.eignung && !luecken) return '';
+  return `<div class="eignung">
+    ${ai.eignung ? `<p class="eig-text">${esc(ai.eignung)}</p>` : ''}
+    ${luecken ? `<div class="plus-minus">${luecken}</div>` : ''}
+  </div>`;
+}
+function salaryHTML(ai = {}) {
+  if (!ai.gehaltMarkt && !ai.gehaltEmpfehlung) return '';
+  return `<div class="salary">
+    <div class="salary-head">Gehaltsempfehlung</div>
+    ${ai.gehaltMarkt ? `<div class="salary-row"><span>Branche ähnlich (geschätzt)</span><strong>${esc(ai.gehaltMarkt)}</strong></div>` : ''}
+    ${ai.gehaltEmpfehlung ? `<div class="salary-row"><span>Im Anschreiben nennen</span><strong class="big">${esc(ai.gehaltEmpfehlung)}</strong></div>` : ''}
+    ${ai.gehaltNotiz ? `<p class="small muted" style="margin:6px 0 0">${esc(ai.gehaltNotiz)}</p>` : ''}
+    <p class="small muted" style="margin:6px 0 0;opacity:.7">KI-Schätzung, keine offizielle Gehaltsstatistik.</p>
+  </div>`;
+}
+
+/* ---------------- Profil ---------------- */
+function profileSummary() {
+  const p = state.profile;
+  const l = [];
+  if (p.wohnort) l.push(`- Wohnort: ${p.wohnort}`);
+  if (p.umkreis) l.push(`- Akzeptierte Entfernung: max. ${p.umkreis} km von ${p.wohnort || 'zuhause'} (mehr = nicht passend)`);
+  if (p.remote && p.remote !== 'egal') l.push(`- Arbeitsort-Wunsch: ${p.remote}`);
+  if (p.anstellung && p.anstellung.length) l.push(`- Anstellungsart: ${p.anstellung.join(', ')}`);
+  if (p.rollen) l.push(`- Gewünschte Rollen: ${p.rollen}`);
+  if (p.erfahrung) l.push(`- Berufserfahrung: ${p.erfahrung}`);
+  if (p.letzteJobs) l.push(`- Bisherige Tätigkeiten: ${p.letzteJobs}`);
+  if (p.skills) l.push(`- Skills: ${p.skills}`);
+  if (p.ausbildung) l.push(`- Ausbildung: ${p.ausbildung}`);
+  if (p.sprachen) l.push(`- Sprachen: ${p.sprachen}`);
+  if (p.gehalt) l.push(`- Gehaltswunsch: ${p.gehalt}`);
+  if (p.verfuegbar) l.push(`- Verfügbar ab: ${p.verfuegbar}`);
+  if (p.ausschluss) l.push(`- Geht gar nicht: ${p.ausschluss}`);
+  if (p.frei) l.push(`- Sonstiges: ${p.frei}`);
+  return l.join('\n');
+}
+function profileIsEmpty() {
+  return profileSummary().trim().length === 0;
+}
+
+function fillProfileForm() {
+  PROFILE_FIELDS.forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (el) el.value = state.profile[key] || '';
+  });
+  document.querySelectorAll('#p_anstellung input[type="checkbox"]').forEach(cb => {
+    cb.checked = (state.profile.anstellung || []).includes(cb.value);
+  });
+}
+function collectProfileForm() {
+  PROFILE_FIELDS.forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (el) state.profile[key] = el.value.trim();
+  });
+  state.profile.anstellung = Array.from(document.querySelectorAll('#p_anstellung input:checked')).map(cb => cb.value);
 }
 
 /* ---------------- KI-Basis ---------------- */
@@ -119,29 +224,40 @@ async function grabPage(url) {
   throw new Error('Anzeige konnte nicht geladen werden – Portal blockt das Auslesen.');
 }
 
-const PROFILE_HINT = () => state.settings.profil
-  ? `\n\nMein Profil (für den Match-Score):\n${state.settings.profil}`
-  : '\n\n(Es ist kein Profil hinterlegt – setze "match" dann auf null.)';
-
 async function extractJob(text, url) {
-  const system = 'Du extrahierst Daten aus Stellenanzeigen. Antworte ausschließlich mit gültigem JSON, ohne Erklärtext, ohne Markdown.';
+  const sum = profileSummary();
+  const system = 'Du bist ein ehrlicher Job-Match-Analyst. Antworte ausschließlich mit gültigem JSON, ohne Erklärtext, ohne Markdown.';
   const user = `Stellenanzeige:\n"""\n${text}\n"""\n`
     + (url ? `\nLink: ${url}\n` : '')
-    + PROFILE_HINT()
-    + `\n\nAntworte mit genau diesem JSON-Schema:\n`
-    + `{"firma":"","titel":"","ort":"","gehalt":"","aufgaben":["",""],"anforderungen":["",""],"match":null,"matchGrund":"","kurzfassung":""}\n\n`
+    + (sum
+        ? `\nMein Profil:\n${sum}\n`
+        : '\n(Es ist kein Profil hinterlegt – setze match auf null und urteil/pros/cons auf leer.)\n')
+    + `\nAntworte mit genau diesem JSON-Schema:\n`
+    + `{"firma":"","titel":"","ort":"","remote":"","gehalt":"","aufgaben":["",""],"anforderungen":["",""],`
+    + `"match":null,"urteil":"","pros":["",""],"cons":["",""],"eignung":"","luecken":["",""],`
+    + `"gehaltMarkt":"","gehaltEmpfehlung":"","gehaltNotiz":"","matchGrund":"","kurzfassung":""}\n\n`
     + `Regeln:\n`
     + `- Unbekanntes = leerer String ""\n`
-    + `- ort: Stadt + "Remote"/"Hybrid", falls genannt\n`
+    + `- ort: Stadt, plus "Remote"/"Hybrid" falls genannt\n`
+    + `- remote: "Remote", "Hybrid", "Vor Ort" oder ""\n`
     + `- gehalt: nur wenn in der Anzeige genannt, sonst ""\n`
     + `- aufgaben/anforderungen: je 2-3 kurze Stichpunkte\n`
-    + `- match: ganze Zahl 0-10 (wie gut passt die Stelle zum Profil), null ohne Profil\n`
+    + `- match: ganze Zahl 0-10, wie gut die Stelle zum Profil passt (null ohne Profil)\n`
+    + `- urteil: exakt "passt", "teilweise" oder "passt nicht"\n`
+    + `- pros: 1-3 Punkte, die zu meinem Profil passen (Entfernung, Skills, Gehalt, Remote, Rolle)\n`
+    + `- cons: 1-3 Punkte, die nicht passen oder fehlen (z. B. Entfernung über Umkreis, Gehalt zu niedrig, falsche Anstellungsart, fehlende Skills)\n`
+    + `- eignung: 3-5 ganze Sätze, detaillierte Einschätzung: warum die Stelle fachlich passt oder nicht, was ich bereits kann, wie gut Entfernung/Remote/Anstellungsart passen, wie meine Chancen in dem Bewerbungsprozess realistisch sind\n`
+    + `- luecken: 0-3 Stichpunkte: welche Anforderungen ich nicht oder nur teilweise erfülle\n`
+    + `- gehaltMarkt: geschätzte Bruttojahres-Spanne für genau diese Rolle in dieser Region und Branche, Format "38.000–46.000 €" (leer wenn gar nicht einschätzbar)\n`
+    + `- gehaltEmpfehlung: genau EIN konkreter Betrag im Format "44.000 €", den ich im Anschreiben als Gehaltsvorstellung nennen sollte. Gewichte: meine Erfahrung und Skills, die Anforderungen der Stelle, die Region, und – falls angegeben – meinen Gehaltswunsch als Anker. Nenne lieber etwas über dem Schnitt, wenn ich die Anforderungen erfülle, und etwas darunter, wenn ich Lücken habe.\n`
+    + `- gehaltNotiz: 1 kurzer Satz, wie du den Betrag begründest (z. B. "Mitte der Spanne, weil du die Kern-Skills mitbringst, aber die geforderten Jahre noch nicht ganz erreichst")\n`
     + `- matchGrund: 1 kurzer Satz auf Deutsch\n`
-    + `- kurzfassung: max 3 kurze Stichpunkte, getrennt durch \\n, jeweils mit "- " beginnend`;
+    + `- kurzfassung: max 3 kurze Stichpunkte, getrennt durch \\n, jeweils mit "- " beginnend\n`
+    + `- Wenn ein Ausschluss-Kriterium erfüllt ist, setze urteil auf "passt nicht" und nenne es in cons.`;
 
   const raw = await deepseek(
     [{ role: 'system', content: system }, { role: 'user', content: user }],
-    { json: true, maxTokens: 800 }
+    { json: true, maxTokens: 1300 }
   );
   return parseJSON(raw);
 }
@@ -152,10 +268,10 @@ async function detectReply(text) {
     + `Antworte mit genau diesem JSON:\n`
     + `{"typ":"absage","firma":"","stelle":"","datum":"","notiz":""}\n\n`
     + `Regeln:\n`
-    + `- typ: "absage" (Ablehnung), "einladung" (Einladung zum Gespräch/Vorstellungsgespräch), "angebot" (Vertragsangebot), "zusage" (Stellenangebot/Zusage), "info" (Zwischenstand, Bestätigung, Sonstiges)\n`
-    + `- firma: Firmenname des Absenders/Unternehmens, nur der reine Name\n`
+    + `- typ: "absage" (Ablehnung), "einladung" (Einladung zum Gespräch), "angebot" (Vertragsangebot), "zusage" (Zusage), "info" (Zwischenstand/Sonstiges)\n`
+    + `- firma: Firmenname des Absenders, nur der reine Name\n`
     + `- stelle: Jobtitel, falls genannt, sonst ""\n`
-    + `- datum: YYYY-MM-DD, nur wenn in der Mail ein Datum der Rückmeldung steht, sonst ""\n`
+    + `- datum: YYYY-MM-DD, nur wenn in der Mail ein Datum steht, sonst ""\n`
     + `- notiz: 1 kurzer Satz auf Deutsch, was in der Mail steht`;
 
   const raw = await deepseek(
@@ -263,8 +379,9 @@ function renderList() {
   $('#list').innerHTML = list.map(j => {
     const st = STATUS[j.status] || STATUS.entwurf;
     const resp = j.antwort ? `Rückmeldung ${fmtDate(j.antwort)}` : '';
-    const score = (j.ai && j.ai.score !== null && j.ai.score !== undefined)
-      ? `<span class="score ${scoreClass(j.ai.score)}">${j.ai.score}/10</span>` : '';
+    const ai = j.ai || {};
+    const badge = ai.urteil || (ai.score !== null && ai.score !== undefined)
+      ? verdictHTML(ai.urteil, ai.score) : '';
     return `
       <article class="job s-${j.status}" data-id="${j.id}">
         <div class="job-main">
@@ -272,7 +389,7 @@ function renderList() {
           <div class="sub">${esc([j.firma, j.ort, j.gehalt].filter(Boolean).join(' · ') || '—')}</div>
           <div class="meta">
             <span class="badge b-${j.status}">${esc(st.label)}</span>
-            ${score}
+            ${badge}
             <span class="date">${j.datum ? (j.status === 'entwurf' ? 'Angelegt ' : 'Beworben ') + fmtDate(j.datum) : 'kein Datum'}</span>
             ${resp ? `<span class="date">· ${resp}</span>` : ''}
           </div>
@@ -287,6 +404,20 @@ function render() {
   renderList();
 }
 
+/* ---------------- Tabs ---------------- */
+function setTab(name) {
+  const isProfile = name === 'profile';
+  $('#viewList').hidden = isProfile;
+  $('#viewProfile').hidden = !isProfile;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  $('#fabAdd').hidden = isProfile;
+  window.scrollTo({ top: 0 });
+}
+document.querySelector('.tabbar').addEventListener('click', (e) => {
+  const b = e.target.closest('.tab');
+  if (b) setTab(b.dataset.tab);
+});
+
 /* ---------------- Modals ---------------- */
 function openModal(id) { $(id).hidden = false; }
 function closeModal(m) { m.hidden = true; }
@@ -300,7 +431,14 @@ document.addEventListener('click', (e) => {
 
 /* ---------------- Formular ---------------- */
 function openForm(job) {
-  lastExtract = job && job.ai ? { score: job.ai.score, kurzfassung: job.ai.text, grund: job.ai.grund } : null;
+  lastExtract = job && job.ai
+    ? {
+        score: job.ai.score, urteil: job.ai.urteil, kurzfassung: job.ai.text, grund: job.ai.grund,
+        pros: job.ai.pros, cons: job.ai.cons, eignung: job.ai.eignung, luecken: job.ai.luecken,
+        gehaltMarkt: job.ai.gehaltMarkt, gehaltEmpfehlung: job.ai.gehaltEmpfehlung,
+        gehaltNotiz: job.ai.gehaltNotiz, raw: job.ai.raw
+      }
+    : null;
 
   $('#jobModalTitle').textContent = job ? 'Bewerbung bearbeiten' : 'Neue Bewerbung';
   $('#f_id').value = job ? job.id : '';
@@ -316,10 +454,17 @@ function openForm(job) {
   $('#f_notizen').value = job ? job.notizen || '' : '';
 
   const out = $('#autofillOut');
-  if (lastExtract && lastExtract.kurzfassung) {
+  if (lastExtract && (lastExtract.kurzfassung || lastExtract.urteil)) {
     out.hidden = false;
-    out.innerHTML = `<div class="fill-score">${lastExtract.score ?? '–'}<span>/10</span></div>
-      <pre>${esc(lastExtract.kurzfassung)}</pre>`;
+    out.innerHTML = `
+      <div class="fill-head">
+        ${lastExtract.urteil ? verdictHTML(lastExtract.urteil, lastExtract.score) : `<div class="fill-score">${lastExtract.score ?? '–'}<span>/10</span></div>`}
+        <div class="fill-grund">${esc(lastExtract.grund || '')}</div>
+      </div>
+      ${prosConsHTML(lastExtract.pros, lastExtract.cons)}
+      ${eignungHTML(lastExtract)}
+      ${salaryHTML(lastExtract)}
+      ${lastExtract.kurzfassung ? `<pre>${esc(lastExtract.kurzfassung)}</pre>` : ''}`;
   } else {
     out.hidden = true;
     out.innerHTML = '';
@@ -329,13 +474,14 @@ function openForm(job) {
   setTimeout(() => $('#f_titel').focus(), 120);
 }
 
-$('#btnAutofill').addEventListener('click', async () => {
+async function runAutofill() {
   const url = $('#f_link').value.trim();
   const pasted = $('#f_paste').value.trim();
   const out = $('#autofillOut');
 
   if (!url && !pasted) { toast('Bitte Job-Link einfügen oder Anzeigentext reinkopieren'); return; }
   if (!state.settings.apiKey) { toast('Kein API-Key – bitte in den Einstellungen eintragen', 4000); return; }
+  if (profileIsEmpty()) toast('Tipp: Profil-Reiter ausfüllen, dann wird der Abgleich genauer', 3800);
 
   const btn = $('#btnAutofill');
   btn.disabled = true;
@@ -348,7 +494,7 @@ $('#btnAutofill').addEventListener('click', async () => {
       out.innerHTML = '<span class="loading">Seite wird geladen …</span>';
       text = await grabPage(url);
     }
-    out.innerHTML = '<span class="loading">Werte werden extrahiert …</span>';
+    out.innerHTML = '<span class="loading">Abgleich mit deinem Profil …</span>';
 
     const d = await extractJob(text, url);
     if (d.firma) $('#f_firma').value = d.firma;
@@ -374,17 +520,26 @@ $('#btnAutofill').addEventListener('click', async () => {
     lastExtract = {
       text: kurz,
       score: typeof d.match === 'number' ? d.match : null,
+      urteil: d.urteil || '',
+      pros: d.pros || [],
+      cons: d.cons || [],
+      eignung: d.eignung || '',
+      luecken: d.luecken || [],
+      gehaltMarkt: d.gehaltMarkt || '',
+      gehaltEmpfehlung: d.gehaltEmpfehlung || '',
+      gehaltNotiz: d.gehaltNotiz || '',
       grund: d.matchGrund || '',
-      aufgaben: d.aufgaben || [],
-      anforderungen: d.anforderungen || [],
-      raw: url ? url : ''
+      raw: url || ''
     };
 
     out.innerHTML = `
       <div class="fill-head">
-        <div class="fill-score">${lastExtract.score !== null ? lastExtract.score : '–'}<span>/10</span></div>
-        <div class="fill-grund">${esc(d.matchGrund || 'Felder wurden ausgefüllt – bitte prüfen.')}</div>
+        ${lastExtract.urteil ? verdictHTML(lastExtract.urteil, lastExtract.score) : `<div class="fill-score">${lastExtract.score ?? '–'}<span>/10</span></div>`}
+        <div class="fill-grund">${esc(lastExtract.grund || 'Felder wurden ausgefüllt – bitte prüfen.')}</div>
       </div>
+      ${prosConsHTML(lastExtract.pros, lastExtract.cons)}
+      ${eignungHTML(lastExtract)}
+      ${salaryHTML(lastExtract)}
       <pre>${esc(kurz)}</pre>`;
     toast('Ausgefüllt – bitte kurz prüfen');
   } catch (err) {
@@ -393,6 +548,23 @@ $('#btnAutofill').addEventListener('click', async () => {
   } finally {
     btn.disabled = false;
   }
+}
+
+$('#btnAutofill').addEventListener('click', runAutofill);
+
+/* Schnellprüfung von der Liste aus */
+$('#btnQuick').addEventListener('click', async () => {
+  const url = $('#qLink').value.trim();
+  if (!url) { toast('Bitte einen Job-Link einfügen'); return; }
+  const btn = $('#btnQuick');
+  btn.disabled = true;
+  $('#quickHint').textContent = 'Lädt Anzeige und gleicht mit deinem Profil ab …';
+  openForm(null);
+  $('#f_link').value = url;
+  await runAutofill();
+  btn.disabled = false;
+  $('#quickHint').textContent = 'Die KI liest die Anzeige und gleicht sie mit deinem Profil ab.';
+  $('#qLink').value = '';
 });
 
 $('#jobForm').addEventListener('submit', (e) => {
@@ -414,8 +586,22 @@ $('#jobForm').addEventListener('submit', (e) => {
     notizen: $('#f_notizen').value.trim()
   };
 
-  const aiPayload = lastExtract && lastExtract.text
-    ? { text: lastExtract.text, score: lastExtract.score, grund: lastExtract.grund, raw: lastExtract.raw || '', date: today() }
+  const aiPayload = lastExtract && (lastExtract.text || lastExtract.urteil)
+    ? {
+        text: lastExtract.text || '',
+        score: lastExtract.score ?? null,
+        urteil: lastExtract.urteil || '',
+        pros: lastExtract.pros || [],
+        cons: lastExtract.cons || [],
+        eignung: lastExtract.eignung || '',
+        luecken: lastExtract.luecken || [],
+        gehaltMarkt: lastExtract.gehaltMarkt || '',
+        gehaltEmpfehlung: lastExtract.gehaltEmpfehlung || '',
+        gehaltNotiz: lastExtract.gehaltNotiz || '',
+        grund: lastExtract.grund || '',
+        raw: lastExtract.raw || '',
+        date: today()
+      }
     : null;
 
   if (id) {
@@ -454,8 +640,7 @@ function openDetail(id) {
   const st = STATUS[j.status] || STATUS.entwurf;
   const d = daysBetween(j.datum, j.antwort);
   const events = (j.events || []).slice().reverse();
-  const score = (j.ai && j.ai.score !== null && j.ai.score !== undefined)
-    ? `<span class="score ${scoreClass(j.ai.score)}">${j.ai.score}/10</span>` : '';
+  const ai = j.ai || {};
 
   $('#d_titel').textContent = j.titel || 'Ohne Titel';
   $('#detailBody').innerHTML = `
@@ -468,9 +653,12 @@ function openDetail(id) {
     ${j.kontakt ? `<div class="row"><span>Kontakt</span><span>${esc(j.kontakt)}</span></div>` : ''}
     ${j.link ? `<div class="row"><span>Anzeige</span><span><a href="${esc(j.link)}" target="_blank" rel="noopener">öffnen ↗</a></span></div>` : ''}
     ${j.notizen ? `<h4>Notizen</h4><div class="note">${esc(j.notizen)}</div>` : ''}
-    ${score || (j.ai && j.ai.text) ? `<h4>KI-Analyse ${score}</h4>
-      ${j.ai.grund ? `<p class="small muted" style="margin:0 0 8px">${esc(j.ai.grund)}</p>` : ''}
-      ${j.ai.text ? `<div class="note">${esc(j.ai.text)}</div>` : ''}` : ''}
+    ${(ai.urteil || ai.text) ? `<h4>KI-Abgleich ${ai.urteil ? verdictHTML(ai.urteil, ai.score) : ''}</h4>
+      ${ai.grund ? `<p class="small muted" style="margin:0 0 4px">${esc(ai.grund)}</p>` : ''}
+      ${prosConsHTML(ai.pros, ai.cons)}
+      ${eignungHTML(ai)}
+      ${salaryHTML(ai)}
+      ${ai.text ? `<div class="note" style="margin-top:9px">${esc(ai.text)}</div>` : ''}` : ''}
     ${events.length ? `<h4>Verlauf</h4><ul class="timeline">${events.map(ev => `<li>${fmtDate(ev.d)} · ${esc(ev.text)}</li>`).join('')}</ul>` : ''}
   `;
   openModal('#detailModal');
@@ -499,8 +687,20 @@ $('#btnAI').addEventListener('click', () => {
   if (!j) return;
   $('#aiSource').textContent = j.link ? `Quelle: ${j.link}` : 'Kein Link hinterlegt – Text bitte einfügen.';
   $('#aiText').value = (j.ai && j.ai.raw) || '';
-  $('#aiOut').hidden = !(j.ai && j.ai.text);
-  $('#aiOut').textContent = (j.ai && [j.ai.grund, j.ai.text].filter(Boolean).join('\n\n')) || '';
+  const ai = j.ai || {};
+  const txt = [
+    ai.grund,
+    (ai.pros || []).map(p => '✓ ' + p).join('\n'),
+    (ai.cons || []).map(c => '✕ ' + c).join('\n'),
+    ai.eignung,
+    (ai.luecken || []).map(l => '! ' + l).join('\n'),
+    ai.gehaltMarkt ? 'Branchenspanne (geschätzt): ' + ai.gehaltMarkt : '',
+    ai.gehaltEmpfehlung ? 'Empfehlung fürs Anschreiben: ' + ai.gehaltEmpfehlung : '',
+    ai.gehaltNotiz,
+    ai.text
+  ].filter(Boolean).join('\n');
+  $('#aiOut').hidden = !txt;
+  $('#aiOut').textContent = txt;
   closeModal($('#detailModal'));
   openModal('#aiModal');
 });
@@ -532,7 +732,7 @@ $('#btnRun').addEventListener('click', async () => {
   out.hidden = false; out.innerHTML = '<span class="loading">Die KI analysiert die Anzeige …</span>';
 
   try {
-    const d = await extractJob(text, '');
+    const d = await extractJob(text, j ? j.link : '');
     const kurz = [
       d.aufgaben && d.aufgaben.length ? 'Aufgaben: ' + d.aufgaben.join(' · ') : '',
       d.anforderungen && d.anforderungen.length ? 'Anforderungen: ' + d.anforderungen.join(' · ') : '',
@@ -540,13 +740,32 @@ $('#btnRun').addEventListener('click', async () => {
       d.kurzfassung || ''
     ].filter(Boolean).join('\n');
 
-    out.textContent = (d.matchGrund ? d.matchGrund + '\n\n' : '') + kurz;
+    out.innerHTML = `${verdictHTML(d.urteil, typeof d.match === 'number' ? d.match : null)}
+      ${d.matchGrund ? `<p class="small muted" style="margin:6px 0 0">${esc(d.matchGrund)}</p>` : ''}
+      ${prosConsHTML(d.pros, d.cons)}
+      ${eignungHTML({ eignung: d.eignung, luecken: d.luecken })}
+      ${salaryHTML({ gehaltMarkt: d.gehaltMarkt, gehaltEmpfehlung: d.gehaltEmpfehlung, gehaltNotiz: d.gehaltNotiz })}
+      <pre style="white-space:pre-wrap;margin:9px 0 0">${esc(kurz)}</pre>`;
 
     if (j) {
-      j.ai = { text: kurz, score: typeof d.match === 'number' ? d.match : null, grund: d.matchGrund || '', raw: text, date: today() };
+      j.ai = {
+        text: kurz,
+        score: typeof d.match === 'number' ? d.match : null,
+        urteil: d.urteil || '',
+        pros: d.pros || [],
+        cons: d.cons || [],
+        eignung: d.eignung || '',
+        luecken: d.luecken || [],
+        gehaltMarkt: d.gehaltMarkt || '',
+        gehaltEmpfehlung: d.gehaltEmpfehlung || '',
+        gehaltNotiz: d.gehaltNotiz || '',
+        grund: d.matchGrund || '',
+        raw: text,
+        date: today()
+      };
       if (d.gehalt && !j.gehalt) j.gehalt = d.gehalt;
       j.events = j.events || [];
-      j.events.push({ d: today(), text: 'KI-Analyse erstellt' });
+      j.events.push({ d: today(), text: 'KI-Abgleich erstellt' });
       saveJobs();
       render();
     }
@@ -658,23 +877,64 @@ function applyMailResult() {
   mailResult = null;
 }
 
+/* ---------------- Profil-Events ---------------- */
+const profileView = $('#viewProfile');
+profileView.addEventListener('input', () => {
+  collectProfileForm();
+  clearTimeout(saveProfileTimer);
+  $('#profileState').textContent = 'Speichern …';
+  saveProfileTimer = setTimeout(() => {
+    saveProfile();
+    $('#profileState').textContent = 'Automatisch gespeichert ✓';
+  }, 450);
+});
+profileView.addEventListener('change', () => {
+  collectProfileForm();
+  saveProfile();
+  $('#profileState').textContent = 'Automatisch gespeichert ✓';
+});
+
+$('#btnProfileDemo').addEventListener('click', () => {
+  if (!confirm('Beispieldaten ins Profil einsetzen? Deine aktuellen Angaben werden überschrieben.')) return;
+  Object.assign(state.profile, {
+    wohnort: 'Köln',
+    umkreis: '30',
+    remote: 'Hybrid bevorzugt',
+    anstellung: ['Vollzeit'],
+    rollen: 'Mediengestalter, Social Media Manager, Content Creator',
+    erfahrung: '2 Jahre',
+    gehalt: 'ab 40.000 €',
+    letzteJobs: '2023–2025 Grafikdesign im Einzelhandel (eigene Social-Media-Inhalte)',
+    skills: 'Adobe Photoshop, Illustrator, InDesign, Figma, Canva, Videobearbeitung, Content-Erstellung',
+    ausbildung: 'Ausbildung Mediengestalterin Digital und Print, 2023',
+    sprachen: 'Deutsch (Muttersprache), Englisch B1',
+    verfuegbar: 'sofort',
+    ausschluss: 'Callcenter, Nachtarbeit, Zeitarbeit, Pendeln über 45 km',
+    frei: 'Suche einen festen Job mit geregelten Zeiten'
+  });
+  fillProfileForm();
+  saveProfile();
+  toast('Beispiel-Profil eingesetzt');
+});
+
 /* ---------------- Einstellungen ---------------- */
 $('#btnSettings').addEventListener('click', () => {
   $('#s_key').value = state.settings.apiKey || '';
-  $('#s_profil').value = state.settings.profil || '';
   openModal('#settingsModal');
 });
 
 $('#btnSaveSettings').addEventListener('click', () => {
   state.settings.apiKey = $('#s_key').value.trim();
-  state.settings.profil = $('#s_profil').value.trim();
   saveSettings();
   closeModal($('#settingsModal'));
   toast('Einstellungen gespeichert');
 });
 
 $('#btnExport').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify({ jobs: state.jobs, settings: { profil: state.settings.profil } }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({
+    jobs: state.jobs,
+    profile: state.profile
+  }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `bewerbungen-backup-${today()}.json`;
@@ -693,6 +953,11 @@ $('#fileImport').addEventListener('change', async (e) => {
     if (!Array.isArray(jobs)) throw new Error('Format unbekannt');
     state.jobs = jobs;
     saveJobs();
+    if (data.profile && typeof data.profile === 'object') {
+      Object.assign(state.profile, data.profile);
+      saveProfile();
+      fillProfileForm();
+    }
     render();
     closeModal($('#settingsModal'));
     toast(`${jobs.length} Einträge importiert`);
@@ -720,8 +985,13 @@ $('#list').addEventListener('click', (e) => {
   if (card) openDetail(card.dataset.id);
 });
 
+$('#qLink').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('#btnQuick').click(); }
+});
+
 /* ---------------- Start ---------------- */
 load();
+fillProfileForm();
 render();
 
 if ('serviceWorker' in navigator) {
