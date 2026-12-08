@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -48,7 +48,6 @@
   <div id="viewList">
     <section class="stats" id="stats"></section>
 
-    <!-- SCHNELLPRÜFUNG -->
     <div class="quick">
       <div class="quick-head">Job-Link prüfen <span class="heart">♡</span></div>
       <div class="row-inline">
@@ -86,6 +85,17 @@
       <h2 class="panel-title">Dein Profil <span class="heart">♡</span></h2>
       <p class="muted small">Je genauer, desto besser der Abgleich. Wird nur lokal in diesem Browser gespeichert.</p>
 
+      <label>Kontaktdaten für Anschreiben &amp; PDF</label>
+      <div class="grid2">
+        <label>Name<input id="p_name" placeholder="Vor- und Nachname"></label>
+        <label>Straße &amp; Nr.<input id="p_strasse" placeholder="Musterweg 12"></label>
+      </div>
+      <div class="grid2">
+        <label>PLZ &amp; Ort<input id="p_plzort" placeholder="50667 Köln"></label>
+        <label>Telefon<input id="p_telefon" placeholder="+49 170 0000000"></label>
+      </div>
+      <label>E-Mail<input id="p_email" placeholder="du@beispiel.de"></label>
+
       <div class="grid2">
         <label>Wohnort<input id="p_wohnort" placeholder="z. B. Köln"></label>
         <label>Umkreis (km)<input id="p_umkreis" type="number" min="0" step="5" placeholder="z. B. 30"></label>
@@ -120,6 +130,19 @@
 
       <label>Bisherige Tätigkeiten<textarea id="p_letzteJobs" rows="2" placeholder="z. B. 2022–2024 Grafikdesigner bei Agentur X, davor Einzelhandel"></textarea></label>
       <label>Skills<textarea id="p_skills" rows="3" placeholder="z. B. Adobe Photoshop, Illustrator, InDesign, Figma, Canva, WordPress, Videobearbeitung"></textarea></label>
+
+      <div class="cv-box">
+        <label>Mein Lebenslauf <span class="heart">♡</span>
+          <textarea id="p_cv" rows="7" placeholder="Lebenslauf-Text hier einfügen …&#10;&#10;Bildung, Stationen, Kurse, Sprachen – alles was rein soll."></textarea>
+        </label>
+        <div class="cv-actions">
+          <button type="button" class="btn ghost sm-btn" id="btnCvUpload">PDF auslesen</button>
+          <input type="file" id="cvFile" accept="application/pdf" hidden>
+          <span class="cv-state" id="cvState">kein Lebenslauf hinterlegt</span>
+        </div>
+        <p class="small muted">Der PDF-Text wird direkt im Browser gelesen und nur als Text gespeichert – nichts wird hochgeladen. Damit bezieht sich die KI beim Anschreiben nur auf echte Angaben.</p>
+      </div>
+
       <label>Ausbildung / Abschlüsse<textarea id="p_ausbildung" rows="2" placeholder="z. B. Ausbildung Mediengestalter 2022, Fachhochschulreife"></textarea></label>
 
       <div class="grid2">
@@ -212,8 +235,52 @@
     <div class="sheet-actions">
       <button type="button" class="btn ghost danger" id="btnDelete">Löschen</button>
       <button type="button" class="btn ghost" id="btnEdit">Bearbeiten</button>
-      <button type="button" class="btn primary" id="btnAI">KI</button>
+      <button type="button" class="btn ghost" id="btnAI">KI-Check</button>
+      <button type="button" class="btn primary" id="btnLetter">Anschreiben</button>
     </div>
+  </div>
+</div>
+
+<!-- ============ ANSCHREIBEN ============ -->
+<div class="modal" id="letterModal" hidden>
+  <div class="sheet letter-sheet">
+    <div class="sheet-head">
+      <h2>Anschreiben</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <p class="muted small" id="letterFor">—</p>
+
+    <label class="field-label">Betreff
+      <input id="letterBetreff" class="letter-betreff" placeholder="Bewerbung als …">
+    </label>
+
+    <div class="grid2" style="margin-top:12px">
+      <label class="field-label">Ton
+        <select id="letterTon">
+          <option value="formell">Formell</option>
+          <option value="freundlich-professionell" selected>Freundlich &amp; professionell</option>
+          <option value="locker">Locker</option>
+          <option value="kreativ">Kreativ</option>
+        </select>
+      </label>
+      <label class="field-label">Länge
+        <select id="letterLen">
+          <option value="kurz">Kurz (ca. 150 Wörter)</option>
+          <option value="mittel" selected>Mittel (ca. 250 Wörter)</option>
+          <option value="lang">Ausführlich (ca. 350 Wörter)</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="ai-actions" style="margin-top:12px">
+      <button class="btn primary" id="btnLetterRun">Anschreiben erstellen</button>
+      <button class="btn ghost" id="btnLetterPdf">PDF</button>
+      <button class="btn ghost" id="btnLetterCopy">Kopieren</button>
+      <button class="btn ghost" id="btnLetterSave">Speichern</button>
+    </div>
+
+    <textarea id="letterText" class="letter-area" rows="16" placeholder="Hier erscheint dein Anschreiben – du kannst es direkt bearbeiten …"></textarea>
+    <p class="small muted" id="letterHint">Die KI nutzt nur deinen Lebenslauf und diese Anzeige – sie erfindet keine Stationen oder Skills.</p>
   </div>
 </div>
 
@@ -274,7 +341,7 @@
         <button class="btn ghost" id="btnImport">Backup importieren</button>
         <input type="file" id="fileImport" accept="application/json" hidden>
       </div>
-      <p class="muted small">Im Backup sind deine Bewerbungen <strong>und</strong> dein Profil enthalten (ohne API-Key).</p>
+      <p class="muted small">Im Backup sind deine Bewerbungen, Anschreiben und dein Profil enthalten (ohne API-Key).</p>
 
       <div class="sheet-actions">
         <button type="button" class="btn ghost" data-close>Schließen</button>
@@ -286,6 +353,8 @@
 
 <div class="toast" id="toast" hidden></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <script src="app.js"></script>
 </body>
 </html>
