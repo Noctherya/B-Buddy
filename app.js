@@ -994,6 +994,18 @@ load();
 fillProfileForm();
 render();
 
+/* Intro-Animation */
+const splashEl = $('#splash');
+if (splashEl) {
+  const hideSplash = () => {
+    if (!splashEl.isConnected) return;
+    splashEl.classList.add('hide');
+    setTimeout(() => splashEl.remove(), 400);
+  };
+  splashEl.addEventListener('click', hideSplash);
+  setTimeout(hideSplash, 2300);
+}
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
