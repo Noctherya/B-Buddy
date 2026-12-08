@@ -28,7 +28,9 @@ const PROFILE_FIELDS = [
   ['p_rollen', 'rollen'], ['p_erfahrung', 'erfahrung'], ['p_gehalt', 'gehalt'],
   ['p_letzteJobs', 'letzteJobs'], ['p_skills', 'skills'], ['p_ausbildung', 'ausbildung'],
   ['p_sprachen', 'sprachen'], ['p_verfuegbar', 'verfuegbar'],
-  ['p_ausschluss', 'ausschluss'], ['p_frei', 'frei']
+  ['p_ausschluss', 'ausschluss'], ['p_frei', 'frei'], ['p_cv', 'cv'],
+  ['p_name', 'name'], ['p_strasse', 'strasse'], ['p_plzort', 'plzort'],
+  ['p_telefon', 'telefon'], ['p_email', 'email']
 ];
 
 let state = {
@@ -37,7 +39,8 @@ let state = {
   profile: {
     wohnort: '', umkreis: '', remote: 'egal', anstellung: [],
     rollen: '', erfahrung: '', gehalt: '', letzteJobs: '', skills: '',
-    ausbildung: '', sprachen: '', verfuegbar: '', ausschluss: '', frei: ''
+    ausbildung: '', sprachen: '', verfuegbar: '', ausschluss: '', frei: '', cv: '',
+    name: '', strasse: '', plzort: '', telefon: '', email: ''
   }
 };
 let filter = 'alle';
@@ -138,6 +141,7 @@ function salaryHTML(ai = {}) {
 function profileSummary() {
   const p = state.profile;
   const l = [];
+  if (p.name) l.push(`- Name: ${p.name}`);
   if (p.wohnort) l.push(`- Wohnort: ${p.wohnort}`);
   if (p.umkreis) l.push(`- Akzeptierte Entfernung: max. ${p.umkreis} km von ${p.wohnort || 'zuhause'} (mehr = nicht passend)`);
   if (p.remote && p.remote !== 'egal') l.push(`- Arbeitsort-Wunsch: ${p.remote}`);
@@ -166,7 +170,18 @@ function fillProfileForm() {
   document.querySelectorAll('#p_anstellung input[type="checkbox"]').forEach(cb => {
     cb.checked = (state.profile.anstellung || []).includes(cb.value);
   });
+  updateCvState();
 }
+
+function updateCvState() {
+  const el = document.getElementById('cvState');
+  if (!el) return;
+  const n = (state.profile.cv || '').trim().length;
+  el.textContent = n
+    ? `Lebenslauf hinterlegt · ${n.toLocaleString('de-DE')} Zeichen`
+    : 'kein Lebenslauf hinterlegt';
+}
+
 function collectProfileForm() {
   PROFILE_FIELDS.forEach(([id, key]) => {
     const el = document.getElementById(id);
@@ -250,7 +265,7 @@ async function extractJob(text, url) {
     + `- luecken: 0-3 Stichpunkte: welche Anforderungen ich nicht oder nur teilweise erfülle\n`
     + `- gehaltMarkt: geschätzte Bruttojahres-Spanne für genau diese Rolle in dieser Region und Branche, Format "38.000–46.000 €" (leer wenn gar nicht einschätzbar)\n`
     + `- gehaltEmpfehlung: genau EIN konkreter Betrag im Format "44.000 €", den ich im Anschreiben als Gehaltsvorstellung nennen sollte. Gewichte: meine Erfahrung und Skills, die Anforderungen der Stelle, die Region, und – falls angegeben – meinen Gehaltswunsch als Anker. Nenne lieber etwas über dem Schnitt, wenn ich die Anforderungen erfülle, und etwas darunter, wenn ich Lücken habe.\n`
-    + `- gehaltNotiz: 1 kurzer Satz, wie du den Betrag begründest (z. B. "Mitte der Spanne, weil du die Kern-Skills mitbringst, aber die geforderten Jahre noch nicht ganz erreichst")\n`
+    + `- gehaltNotiz: 1 kurzer Satz, wie du den Betrag begründest\n`
     + `- matchGrund: 1 kurzer Satz auf Deutsch\n`
     + `- kurzfassung: max 3 kurze Stichpunkte, getrennt durch \\n, jeweils mit "- " beginnend\n`
     + `- Wenn ein Ausschluss-Kriterium erfüllt ist, setze urteil auf "passt nicht" und nenne es in cons.`;
@@ -659,9 +674,14 @@ function openDetail(id) {
       ${eignungHTML(ai)}
       ${salaryHTML(ai)}
       ${ai.text ? `<div class="note" style="margin-top:9px">${esc(ai.text)}</div>` : ''}` : ''}
+    ${j.anschreiben && j.anschreiben.text ? `<h4>Anschreiben${j.anschreiben.date ? ' · ' + fmtDate(j.anschreiben.date) : ''}</h4>
+      <div class="letter-block">${esc(j.anschreiben.text)}</div>
+      <div class="letter-tools"><button class="btn ghost sm-btn" id="btnCopyLetter">Kopieren</button></div>` : ''}
     ${events.length ? `<h4>Verlauf</h4><ul class="timeline">${events.map(ev => `<li>${fmtDate(ev.d)} · ${esc(ev.text)}</li>`).join('')}</ul>` : ''}
   `;
   openModal('#detailModal');
+  const copyBtn = $('#btnCopyLetter');
+  if (copyBtn) copyBtn.addEventListener('click', () => copyText(j.anschreiben.text));
 }
 
 $('#btnEdit').addEventListener('click', () => {
@@ -877,10 +897,276 @@ function applyMailResult() {
   mailResult = null;
 }
 
+/* ---------------- Lebenslauf (PDF auslesen) ---------------- */
+$('#btnCvUpload').addEventListener('click', () => $('#cvFile').click());
+
+$('#cvFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const btn = $('#btnCvUpload');
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Lese PDF …';
+  try {
+    const text = await pdfToText(f);
+    if (!text.trim()) throw new Error('kein Text gefunden (evtl. gescanntes PDF)');
+    const el = $('#p_cv');
+    el.value = (el.value.trim() ? el.value.trim() + '\n\n' : '') + text.trim();
+    collectProfileForm();
+    saveProfile();
+    updateCvState();
+    toast('Lebenslauf eingelesen – bitte kurz prüfen');
+  } catch (err) {
+    toast('PDF nicht lesbar: ' + (err.message || err), 4500);
+  } finally {
+    btn.disabled = false; btn.textContent = old;
+    e.target.value = '';
+  }
+});
+
+async function pdfToText(file) {
+  const lib = window.pdfjsLib;
+  if (!lib) throw new Error('PDF-Modul nicht geladen (Internet nötig)');
+  lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const buf = await file.arrayBuffer();
+  const pdf = await lib.getDocument({ data: buf }).promise;
+  let out = '';
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    out += content.items.map(i => i.str).join(' ') + '\n';
+  }
+  return out.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/* ---------------- Anschreiben ---------------- */
+let letterJobId = null;
+
+async function copyText(t) {
+  try {
+    await navigator.clipboard.writeText(t);
+    toast('Kopiert');
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = t;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    toast('Kopiert');
+  }
+}
+
+function letterContext(job) {
+  const ai = job.ai || {};
+  const l = [];
+  l.push('Firma: ' + job.firma);
+  l.push('Stelle: ' + job.titel);
+  if (job.ort) l.push('Ort: ' + job.ort);
+  if (job.gehalt) l.push('Gehalt in der Anzeige: ' + job.gehalt);
+  if (job.kontakt) l.push('Ansprechpartner: ' + job.kontakt);
+  if (ai.gehaltEmpfehlung) l.push('Passende Gehaltsvorstellung: ' + ai.gehaltEmpfehlung);
+  if (job.notizen) l.push('Aus der Anzeige:\n' + job.notizen);
+  if (ai.text) l.push('Zusammenfassung:\n' + ai.text);
+  if (ai.eignung) l.push('Einschätzung:\n' + ai.eignung);
+  if ((ai.pros || []).length) l.push('Passt gut: ' + ai.pros.join('; '));
+  if ((ai.luecken || []).length) l.push('Diese Anforderungen erfülle ich nicht (nicht erfinden!): ' + ai.luecken.join('; '));
+  return l.join('\n');
+}
+
+async function generateLetter(job) {
+  const cv = (state.profile.cv || '').trim();
+  const ton = $('#letterTon').value;
+  const lenSpec = { kurz: 'ca. 150 Wörter', mittel: 'ca. 250 Wörter', lang: 'ca. 350 Wörter' }[$('#letterLen').value] || 'ca. 250 Wörter';
+  const p = state.profile;
+  const kontakt = [p.name, p.strasse, p.plzort, p.telefon, p.email].filter(Boolean).join(', ');
+
+  const system = 'Du bist ein erfahrener Personalberater und schreibst Anschreiben, die wie von einem Menschen geschrieben klingen. Antworte ausschließlich mit gültigem JSON, ohne Erklärtext.';
+
+  const user = 'Schreibe ein Anschreiben für genau diese Stelle.\n\n'
+    + '=== STELLE ===\n' + letterContext(job) + '\n\n'
+    + '=== MEIN LEBENSLAUF (einzige Quelle für meine Qualifikationen) ===\n' + (cv || '(kein Lebenslauf hinterlegt)') + '\n\n'
+    + '=== MEINE ANGABEN ===\n' + profileSummary() + '\n'
+    + (kontakt ? '- Kontaktdaten: ' + kontakt + '\n' : '')
+    + '\n=== REGELN ZU FAKTEN ===\n'
+    + '- Nutze ausschließlich Fakten aus dem Lebenslauf und meinen Angaben. Erfinde NICHTS: keine Arbeitgeber, Stationen, Abschlüsse, Jahreszahlen, Zahlen, Zertifikate, Skills oder Erfolge.\n'
+    + '- Fehlt eine geforderte Qualifikation: nicht behaupten, sondern weglassen oder höchstens ehrlich als aktuell im Aufbau nennen, wenn der Lebenslauf das hergibt.\n'
+    + '- Wenn der Name im Lebenslauf steht, nutze ihn; sonst lass die Unterschrift weg.\n\n'
+    + '=== REGELN ZUM SCHREIBSTIL (muss wie ein Mensch klingen) ===\n'
+    + '- VERBOTEN: hiermit bewerbe ich mich, mit großem Interesse, spannende Aufgabe, dynamisches Team, in Ihrem Unternehmen, ich bin überzeugt, ich bringe ... mit, leidenschaftlich, perfekt abrunden, mehr als zwei Adjektive hintereinander.\n'
+    + '- Kein Bewerbungs-Sprech, keine Superlative, keine Werbefloskeln, keine Aufzählungen im Brief.\n'
+    + '- Wechsle lange und kurze Sätze. Aktiv statt Passiv. Konkret statt allgemein.\n'
+    + '- Nenne 2 konkrete Bezüge zur Anzeige (Aufgabe oder Anforderung, die wirklich drinsteht) und 1-2 konkrete Belege aus dem Lebenslauf (Station, Aufgabe, Ergebnis).\n'
+    + '- Keine Wiederholung des Betreffs im Text.\n\n'
+    + '=== FORM ===\n'
+    + '- Betreff: Bewerbung als <Stelle> (plus Referenznummer, falls in der Anzeige genannt)\n'
+    + '- Anrede: Ansprechpartner falls bekannt, sonst Sehr geehrte Damen und Herren\n'
+    + '- 3 Absätze: (1) konkreter Einstieg mit Bezug zu Stelle und Firma (2) was ich kann, mit Belegen aus dem Lebenslauf (3) warum es passt plus Verfügbarkeit/Ausblick\n'
+    + '- Grußformel: Mit freundlichen Grüßen\n'
+    + '- Ton: ' + ton + '. Länge: ' + lenSpec + '.\n\n'
+    + 'Antworte mit genau diesem JSON:\n'
+    + '{"betreff":"","anrede":"","absaetze":["","",""],"grussformel":"Mit freundlichen Grüßen"}';
+
+  const raw = await deepseek(
+    [{ role: 'system', content: system }, { role: 'user', content: user }],
+    { json: true, maxTokens: 1500 }
+  );
+  const d = parseJSON(raw);
+  return {
+    betreff: String(d.betreff || '').trim(),
+    anrede: String(d.anrede || 'Sehr geehrte Damen und Herren,').trim(),
+    absaetze: (d.absaetze || []).map(a => String(a).trim()).filter(Boolean),
+    grussformel: String(d.grussformel || 'Mit freundlichen Grüßen').trim()
+  };
+}
+
+function composeLetter(d) {
+  const name = (state.profile.name || '').trim();
+  const parts = [d.anrede, '', d.absaetze.join('\n\n'), '', d.grussformel];
+  if (name) parts.push(name);
+  return parts.join('\n');
+}
+
+$('#btnLetter').addEventListener('click', () => {
+  const j = state.jobs.find(x => x.id === currentId);
+  if (!j) return;
+  letterJobId = j.id;
+  $('#letterFor').textContent = j.titel + ' · ' + j.firma;
+  $('#letterBetreff').value = (j.anschreiben && j.anschreiben.betreff) || ('Bewerbung als ' + j.titel);
+  $('#letterText').value = (j.anschreiben && j.anschreiben.text) || '';
+  if (j.anschreiben && j.anschreiben.ton) $('#letterTon').value = j.anschreiben.ton;
+  $('#letterHint').textContent = (state.profile.cv || '').trim()
+    ? 'Die KI nutzt nur deinen Lebenslauf und diese Anzeige – sie erfindet keine Stationen oder Skills.'
+    : 'Ohne Lebenslauf im Profil schreibt die KI nur allgemein. Trag ihn im Profil-Reiter ein (auch per PDF).';
+  closeModal($('#detailModal'));
+  openModal('#letterModal');
+});
+
+$('#btnLetterRun').addEventListener('click', async () => {
+  const j = state.jobs.find(x => x.id === letterJobId);
+  if (!j) return;
+  if (!state.settings.apiKey) { toast('Kein API-Key – bitte in den Einstellungen eintragen', 4000); return; }
+  if (!(state.profile.cv || '').trim()) toast('Tipp: Lebenslauf im Profil hinterlegen, dann wird es persönlicher', 4000);
+
+  const btn = $('#btnLetterRun');
+  const area = $('#letterText');
+  btn.disabled = true; btn.textContent = 'Schreibe …';
+  area.value = '';
+
+  try {
+    const d = await generateLetter(j);
+    if (d.betreff) $('#letterBetreff').value = d.betreff;
+    area.value = composeLetter(d);
+    area.focus();
+    toast('Fertig – du kannst es direkt bearbeiten');
+  } catch (err) {
+    toast('Fehler: ' + (err.message || err), 4500);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Anschreiben erstellen';
+  }
+});
+
+$('#btnLetterCopy').addEventListener('click', () => {
+  const t = $('#letterText').value.trim();
+  if (!t) { toast('Noch kein Text'); return; }
+  copyText(t);
+});
+
+$('#btnLetterSave').addEventListener('click', () => {
+  const j = state.jobs.find(x => x.id === letterJobId);
+  const text = $('#letterText').value.trim();
+  if (!j) return;
+  if (!text) { toast('Noch kein Text zum Speichern'); return; }
+  j.anschreiben = { betreff: $('#letterBetreff').value.trim(), text: text, ton: $('#letterTon').value, date: today() };
+  j.events = j.events || [];
+  j.events.push({ d: today(), text: 'Anschreiben erstellt' });
+  saveJobs();
+  render();
+  closeModal($('#letterModal'));
+  toast('Anschreiben gespeichert');
+});
+
+/* ---------------- PDF im ATS-Format ---------------- */
+function slug(s) {
+  const t = String(s || '')
+    .replace(/[äÄ]/g, 'ae').replace(/[öÖ]/g, 'oe').replace(/[üÜ]/g, 'ue').replace(/ß/g, 'ss')
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+  return t || 'Bewerbung';
+}
+
+function buildLetterPDF(job, betreff, body) {
+  const Ctor = window.jspdf && window.jspdf.jsPDF;
+  if (!Ctor) throw new Error('PDF-Modul nicht geladen (Internet nötig)');
+  const p = state.profile;
+  const doc = new Ctor({ unit: 'mm', format: 'a4' });
+  const M = 25;
+  const W = 210 - M * 2;
+  let y = 20;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(60, 60, 60);
+  const abs = [p.name, p.strasse, p.plzort].filter(Boolean);
+  const kont = [p.telefon, p.email].filter(Boolean).join('  ·  ');
+  if (kont) abs.push(kont);
+  abs.forEach(l => { doc.text(l, M, y); y += 4.4; });
+
+  y += 7;
+  doc.setFontSize(10.5);
+  doc.setTextColor(0, 0, 0);
+  const empf = [];
+  const ansprech = String(job.kontakt || '').split(/[,;]/)[0].trim();
+  if (ansprech) empf.push(ansprech);
+  if (job.firma) empf.push(job.firma);
+  if (job.ort) empf.push(String(job.ort).split('/')[0].trim());
+  empf.forEach(l => { doc.text(l, M, y); y += 5; });
+
+  y += 8;
+  const heute = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: 'long', year: 'numeric' });
+  doc.text((p.wohnort ? p.wohnort + ', ' : '') + heute, M, y);
+  y += 11;
+
+  if (betreff) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11.5);
+    doc.splitTextToSize(betreff, W).forEach(l => { doc.text(l, M, y); y += 5.4; });
+    doc.setFont('helvetica', 'normal');
+    y += 3.2;
+  }
+
+  doc.setFontSize(11);
+  const paras = String(body).split(/\n\s*\n/).map(t => t.trim()).filter(Boolean);
+  paras.forEach(para => {
+    doc.splitTextToSize(para, W).forEach(line => {
+      if (y > 272) { doc.addPage(); y = 20; }
+      doc.text(line, M, y);
+      y += 5.5;
+    });
+    y += 3.2;
+  });
+
+  doc.save('Anschreiben_' + slug(job.firma) + '_' + slug(job.titel) + '.pdf');
+}
+
+$('#btnLetterPdf').addEventListener('click', () => {
+  const j = state.jobs.find(x => x.id === letterJobId);
+  if (!j) return;
+  const body = $('#letterText').value.trim();
+  if (!body) { toast('Erst ein Anschreiben erstellen'); return; }
+  try {
+    buildLetterPDF(j, $('#letterBetreff').value.trim(), body);
+    toast('PDF erstellt – schau in deine Downloads');
+  } catch (err) {
+    toast('PDF-Fehler: ' + (err.message || err), 4500);
+  }
+});
+
 /* ---------------- Profil-Events ---------------- */
 const profileView = $('#viewProfile');
 profileView.addEventListener('input', () => {
   collectProfileForm();
+  updateCvState();
   clearTimeout(saveProfileTimer);
   $('#profileState').textContent = 'Speichern …';
   saveProfileTimer = setTimeout(() => {
@@ -890,6 +1176,7 @@ profileView.addEventListener('input', () => {
 });
 profileView.addEventListener('change', () => {
   collectProfileForm();
+  updateCvState();
   saveProfile();
   $('#profileState').textContent = 'Automatisch gespeichert ✓';
 });
