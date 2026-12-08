@@ -4,9 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="description" content="Mein Bewerbungs-Tracker – Übersicht, Status und Statistik">
-<title>Bewerbungen</title>
+<meta name="description" content="B-Buddy – dein Bewerbungs-Buddy: Bewerbungen, KI-Abgleich und Statistik an einem Ort.">
+<meta name="apple-mobile-web-app-title" content="B-Buddy">
+<title>B-Buddy – dein Bewerbungs-Buddy</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="icon" sizes="512x512" href="icon-512.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,10 +18,24 @@
 </head>
 <body>
 
+<!-- ============ INTRO-ANIMATION ============ -->
+<div class="splash" id="splash">
+  <div class="splash-glow"></div>
+  <div class="splash-heart">♡</div>
+  <h1 class="splash-title">
+    <span>B</span><span>-</span><span>B</span><span>u</span><span>d</span><span>d</span><span>y</span>
+  </h1>
+  <p class="splash-sub">dein Bewerbungs-Buddy</p>
+  <div class="sparks"><i></i><i></i><i></i><i></i></div>
+</div>
+
 <header class="topbar">
   <div class="brand">
     <span class="dot"></span>
-    <h1>Bewerbungen <span class="heart">♡</span></h1>
+    <div class="brand-text">
+      <h1>B-Buddy <span class="heart">♡</span></h1>
+      <p class="tagline">dein Bewerbungs-Buddy</p>
+    </div>
   </div>
   <div class="topbar-actions">
     <button class="icon-btn" id="btnMail" title="Antwort-E-Mail einfügen">✉︎</button>
