@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#07060a">
+<meta name="theme-color" content="#000000">
 <meta name="description" content="Mein Bewerbungs-Tracker – Übersicht, Status und Statistik">
 <title>Bewerbungen</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,7 +18,7 @@
 <header class="topbar">
   <div class="brand">
     <span class="dot"></span>
-    <h1>Bewerbungen</h1>
+    <h1>Bewerbungen <span class="heart">♡</span></h1>
   </div>
   <div class="topbar-actions">
     <button class="icon-btn" id="btnSettings" title="Einstellungen">⚙︎</button>
@@ -47,6 +47,7 @@
   <!-- LISTE -->
   <section class="list" id="list"></section>
   <p class="empty" id="empty" hidden>
+    <span class="heart" style="font-size:26px">♡</span><br>
     Noch keine Bewerbung eingetragen.<br>
     <span class="muted">Tippe unten auf das <strong>+</strong> und leg los.</span>
   </p>
