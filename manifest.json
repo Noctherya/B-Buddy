@@ -1,6 +1,6 @@
 {
-  "name": "Bewerbungen – mein Job-Tracker",
-  "short_name": "Bewerbungen",
+  "name": "Bewerbungen – mein Buddy",
+  "short_name": "B-Buddy",
   "description": "Bewerbungen, Status und Statistik an einem Ort.",
   "start_url": "./",
   "scope": "./",
