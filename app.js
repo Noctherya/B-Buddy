@@ -111,9 +111,9 @@ function renderStats() {
       <div class="l">Absagen</div>
     </div>
     <div class="stat bars">
-      <div class="l" style="display:flex;justify-content:space-between;gap:10px">
-        <span>Letzte 6 Monate · Antwortquote <strong style="color:var(--pink)">${s.rate}%</strong></span>
-        <span>${s.avg !== null ? `Ø Rückmeldung: ${s.avg} Tage` : ''}</span>
+      <div class="l" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;font-size:12px">
+        <span>Letzte 6 Monate · Quote <strong style="color:var(--pink)">${s.rate}%</strong></span>
+        <span>${s.avg !== null ? `Ø Antwort: ${s.avg} Tage` : ''}</span>
       </div>
       <div class="bars">${chart}</div>
     </div>`;
