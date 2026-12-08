@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07060a">
+<meta name="description" content="Mein Bewerbungs-Tracker – Übersicht, Status und Statistik">
+<title>Bewerbungen</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="dot"></span>
+    <h1>Bewerbungen</h1>
+  </div>
+  <div class="topbar-actions">
+    <button class="icon-btn" id="btnSettings" title="Einstellungen">⚙︎</button>
+  </div>
+</header>
+
+<main>
+  <!-- STATISTIK -->
+  <section class="stats" id="stats"></section>
+
+  <!-- TOOLBAR -->
+  <section class="toolbar">
+    <input type="search" id="search" class="search" placeholder="Suche Firma, Stelle, Ort …" autocomplete="off">
+    <div class="chips" id="chips"></div>
+    <div class="toolbar-row">
+      <span class="count" id="count"></span>
+      <select id="sort" class="sort">
+        <option value="neu">Neueste zuerst</option>
+        <option value="alt">Älteste zuerst</option>
+        <option value="firma">Firma A–Z</option>
+        <option value="status">Status</option>
+      </select>
+    </div>
+  </section>
+
+  <!-- LISTE -->
+  <section class="list" id="list"></section>
+  <p class="empty" id="empty" hidden>
+    Noch keine Bewerbung eingetragen.<br>
+    <span class="muted">Tippe unten auf das <strong>+</strong> und leg los.</span>
+  </p>
+</main>
+
+<button class="fab" id="fabAdd" aria-label="Bewerbung hinzufügen">+</button>
+
+<!-- ============ FORMULAR ============ -->
+<div class="modal" id="jobModal" hidden>
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="jobModalTitle">Neue Bewerbung</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <form id="jobForm" class="form" novalidate>
+      <input type="hidden" id="f_id">
+
+      <label>Stelle *<input id="f_titel" required placeholder="z. B. Mediengestalter (m/w/d)"></label>
+      <label>Firma *<input id="f_firma" required placeholder="z. B. Muster GmbH"></label>
+      <label>Ort<input id="f_ort" placeholder="z. B. Köln / Remote"></label>
+      <label>Link zur Anzeige<input id="f_link" type="url" placeholder="https://…" inputmode="url"></label>
+
+      <div class="grid2">
+        <label>Beworben am<input id="f_datum" type="date"></label>
+        <label>Status
+          <select id="f_status">
+            <option value="entwurf">Entwurf</option>
+            <option value="beworben">Beworben</option>
+            <option value="gespraech">Einladung Gespräch</option>
+            <option value="angebot">Angebot</option>
+            <option value="zusage">Zusage</option>
+            <option value="absage">Absage</option>
+            <option value="ghosting">Keine Antwort</option>
+          </select>
+        </label>
+      </div>
+
+      <label>Ansprechpartner / Kontakt<input id="f_kontakt" placeholder="Name, E-Mail, Telefon"></label>
+      <label>Notizen<textarea id="f_notizen" rows="3" placeholder="Anschreiben, Anforderungen, Gehalt, Termine …"></textarea></label>
+
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary" id="jobSave">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============ DETAIL ============ -->
+<div class="modal" id="detailModal" hidden>
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="d_titel">—</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <div id="detailBody" class="detail"></div>
+    <div class="sheet-actions">
+      <button type="button" class="btn ghost danger" id="btnDelete">Löschen</button>
+      <button type="button" class="btn ghost" id="btnEdit">Bearbeiten</button>
+      <button type="button" class="btn primary" id="btnAI">KI-Zusammenfassung</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ KI ============ -->
+<div class="modal" id="aiModal" hidden>
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>KI-Zusammenfassung</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <div class="ai-body">
+      <p class="muted small" id="aiSource">—</p>
+      <label>Text der Anzeige (wird automatisch geladen, kann überschrieben werden)
+        <textarea id="aiText" rows="6" placeholder="Kompletten Anzeigentext hier einfügen …"></textarea>
+      </label>
+      <div class="ai-actions">
+        <button class="btn ghost" id="btnFetch">Seite laden</button>
+        <button class="btn primary" id="btnRun">Zusammenfassen</button>
+      </div>
+      <div id="aiOut" class="ai-out" hidden></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ EINSTELLUNGEN ============ -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>Einstellungen</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <div class="form">
+      <label>DeepSeek API-Key
+        <input id="s_key" type="password" placeholder="sk-…" autocomplete="off">
+      </label>
+      <p class="muted small">Wird nur lokal in diesem Browser gespeichert – niemals im GitHub-Repo.</p>
+
+      <label>Mein Profil (optional, hilft der KI beim Abgleich)
+        <textarea id="s_profil" rows="3" placeholder="z. B. 3 Jahre Erfahrung Mediengestaltung, Adobe CC, Wohnort Köln, suche Vollzeit ab sofort"></textarea>
+      </label>
+
+      <div class="ai-actions">
+        <button class="btn ghost" id="btnExport">Backup exportieren</button>
+        <button class="btn ghost" id="btnImport">Backup importieren</button>
+        <input type="file" id="fileImport" accept="application/json" hidden>
+      </div>
+
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-close>Schließen</button>
+        <button type="button" class="btn primary" id="btnSaveSettings">Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
