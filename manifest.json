@@ -1,7 +1,7 @@
 {
-  "name": "Bewerbungen – mein Buddy",
+  "name": "B-Buddy – dein Bewerbungs-Buddy",
   "short_name": "B-Buddy",
-  "description": "Bewerbungen, Status und Statistik an einem Ort.",
+  "description": "Dein Bewerbungs-Buddy: Bewerbungen tracken, Jobs per KI abgleichen, Statistik im Blick.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
